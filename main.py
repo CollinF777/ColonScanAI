@@ -8,15 +8,14 @@ import json
 
 import config
 from data import ColonCancerDataset, build_file_list, train_val_split, train_transform, eval_transform
-from model import build_model
-from train import run_training, evaluate, plot_training_curves
-from evaluate import ClinicalEvaluator
-from gradcam import show_gradcam_samples
+from model import build_model, build_comparison_model, COMPARISON_NAMES
+from compare import (run_training_side_by_side, plot_training_curves_side_by_side, evaluate_side_by_side, plot_confusion_matrices_side_by_side, show_gradcam_side_by_side, print_summary)
 
 # False = reuse saved model (skip training), True = retrain from scratch (do this after you change the model, data, or anything like that)
 RETRAIN = False
 # Saved so training curves can be re-plotted without retraining
 HISTORY_PATH = "./training_history.json"
+COMPARISON_HISTORY_PATH = f"./training_history_{config.COMPARISON_MODEL}.json"
 
 def main():
     print(f"Using device: {config.DEVICE}")
@@ -44,43 +43,74 @@ def main():
 
     '''
     This is where we handle the model
-    We start with building it then training it before going on to eval
+    We now have two, the ResNet18 transfer learning model and an already existing model to compare against (set up in config) 
     If the model has already been trained then we just use that unless otherwise specified since 
     it takes a pretty long time to train
     '''
-    model = build_model(num_classes=len(config.CLASSES), freeze_backbone=True)
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.Adam(model.fc.parameters(), lr=config.LEARNING_RATE)
 
-    if os.path.exists(config.MODEL_SAVE_PATH) and not RETRAIN:
-        print(f"Found {config.MODEL_SAVE_PATH}, loading saved weights (training skipped).")
-        model.load_state_dict(torch.load(config.MODEL_SAVE_PATH, map_location=config.DEVICE))
-        if os.path.exists(HISTORY_PATH):
-            with open(HISTORY_PATH) as f:
-                plot_training_curves(json.load(f))
-    else:
-        history = run_training(model, train_loader, val_loader, criterion, optimizer, config.NUM_EPOCHS)
-        plot_training_curves(history)
+    # fixed seed before each build so starting weights are the same for each run for repeatability
+    torch.manual_seed(config.SEED)
+    ours = build_model(num_classes=len(config.CLASSES), freeze_backbone=True)
+    torch.manual_seed(config.SEED)
+    other, other_head_params, other_target_layer = build_comparison_model(config.COMPARISON_MODEL, num_classes=len(config.CLASSES))
+    other_name = COMPARISON_NAMES[config.COMPARISON_MODEL]
 
-        # Save weights and history so you dont need to train every time
-        torch.save(model.state_dict(), config.MODEL_SAVE_PATH)
-        print(f"Model saved to {config.MODEL_SAVE_PATH}")
-        with open(HISTORY_PATH, "w") as f:
-            json.dump(history, f)
+    # target_layer is the layer the grad cam will look at, we use the last convolutional layers of each model
+    runs = {
+        "ResNet18 (ours)": {
+            "model": ours,
+            "optimizer": optim.Adam(ours.parameters(), lr=config.LEARNING_RATE),
+            "target_layer": ours.layer4[-1],
+            "weights_path": config.MODEL_SAVE_PATH,
+            "history_path": HISTORY_PATH,
+        },
+        other_name: {
+            "model": other,
+            # same optimizer and learning rate as ours, only yhe new final layer is gonna train
+            "optimizer": optim.Adam(other_head_params, lr=config.LEARNING_RATE),
+            "target_layer": other_target_layer,
+            "weights_path": config.COMPARISON_MODEL_SAVE_PATH,
+            "history_path": COMPARISON_HISTORY_PATH,
+        },
+    }
 
-    # Final test eval
-    test_loss, test_acc, preds, true_labels = evaluate(model, test_loader, criterion)
-    print(f"\nTest accuracy: {test_acc:.3f}")
-    # pos_label defaults to 1  (colon_aca/cancerous), so recall is cancel recall
-    ClinicalEvaluator().print_clinical_metrics(true_labels, preds, config.CLASSES)
+    histories, to_train = {}, {}
+    for name, run in runs.items():
+        if os.path.exists(run["weights_path"]) and not RETRAIN:
+            print(f"Found {run['weights_path']}, loading saved weights for {name} (training skipped).")
+            run["model"].load_state_dict(torch.load(run["weights_path"], map_location=config.DEVICE))
+            histories[name] = None
+            if os.path.exists(run["history_path"]):
+                with open(run["history_path"]) as f:
+                    histories[name] = json.load(f)
+        else:
+            to_train[name] = run
 
-    # Save the model
-    torch.save(model.state_dict(), config.MODEL_SAVE_PATH)
-    print(f"Model saved to {config.MODEL_SAVE_PATH}")
+    if to_train:
+        new_histories = run_training_side_by_side(to_train, train_loader, val_loader, criterion, config.NUM_EPOCHS)
+        for name, history in new_histories.items():
+            histories[name] = history
+            # save weights and history so you dont need to train every time
+            torch.save(runs[name]["model"].state_dict(), runs[name]["weights_path"])
+            print(f"Model saved to {runs[name]['weights_path']}")
+            with open(runs[name]["history_path"], "w") as f:
+                json.dump(history, f)
 
-    # Grad CAM
-    print("\nGenerating Grad-CAM visual")
-    show_gradcam_samples(model, test_paths, test_labels, num_samples=3)
+    # Keep order the same so our run is always on the left
+    histories = {name: histories[name] for name in runs}
+    plot_training_curves_side_by_side(histories)
+
+    # Final test eval for both, printed side by side. pos_label defaults to 1 so recall is cancer recall
+    results = evaluate_side_by_side(runs, test_loader, criterion)
+    plot_confusion_matrices_side_by_side(results)
+
+    # Grad cam with same random test images for both
+    print("\nGenerating Grad-CAM visuals")
+    show_gradcam_side_by_side(runs, test_paths, test_labels, num_samples=3)
+
+    # Prints summary table
+    print_summary(results)
 
 if __name__ == '__main__':
     main()
