@@ -82,3 +82,16 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # Normalization, ImageNet stats, this is required for pretrained models
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
+
+'''
+Okay so this is how we're going to do our comparison to see how our model is performing
+We are choosing an already existing model from torchvision with the same transfer learning setup that we can compare our 
+ResNet18 against
+We have a few choices like "densenet121", "resnet50", "efficientnet_b0", "mobilenet_v2"
+I have it set up to use densenet121 since that seems to be used more often for medical imaging
+'''
+COMPARISON_MODEL = "densenet121"
+COMPARISON_MODEL_SAVE_PATH = f"./colon_cancer_{COMPARISON_MODEL}.pth"
+
+# New spot where we are saving all of our output stuff
+OUTPUT_DIR = "./comparison_outputs"
