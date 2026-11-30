@@ -22,9 +22,16 @@ from pytorch_grad_cam.utils.image import show_cam_on_image
 from config import DEVICE, IMAGE_SIZE, CLASSES
 from data import eval_transform
 
-def build_gradcam(model):
-    target_layers = [model.layer4[-1]]
-    return GradCAM(model = model, target_layers = target_layers)
+'''
+target_layer lets us use gradcam on other models
+so by default its ResNet18 which is why with no target_layer uses model.layer4[-1] which would be ResNet18s last block
+but the other models will use their own conv layer
+'''
+def build_gradcam(model, target_layer=None):
+    if target_layer is None:
+        target_layer = model.layer4[-1]
+    # [target_layer] is just because GradCAM needs a list of target layers so we just turn it into a list
+    return GradCAM(model = model, target_layers = [target_layer])
 
 def show_gradcam(model, cam, image_path, true_label_idx):
     model.eval()
