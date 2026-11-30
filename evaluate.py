@@ -1,3 +1,4 @@
+import os
 import matplotlib.pyplot as plt
 # Seaborn is a library for statistical visualizations. You can use it to make a colored heatmap for the confusion matrix
 import seaborn as sns
@@ -7,8 +8,17 @@ from sklearn.metrics import (
     confusion_matrix, classification_report
 )
 
+from config import OUTPUT_DIR
+
 class ClinicalEvaluator:
-    def print_clinical_metrics(self, y_true, y_pred, class_names, pos_label=1):
+    '''
+    added title, save_path, show, and print_caution.
+    title is just for the heading on the matrix
+    save_path is where itll be saved
+    show is if it skips the popup or not (False to skip)
+    print_caution is if it skips the recall note (False to skip)
+    '''
+    def print_clinical_metrics(self, y_true, y_pred, class_names, pos_label=1, title="Confusion Matrix", save_path=None, show=True, print_caution=True):
         print("Classification Report: \n")
         print(classification_report(y_true, y_pred, target_names=class_names, digits=4))
         print()
@@ -27,8 +37,9 @@ class ClinicalEvaluator:
         print(f"F1 Score: {f1:.4f}")
         print()
 
-        print("Caution: Recall is the most important here.")
-        print("Every false negative, \nor missed positive, is a cancerous sample that the model called benign. Which could be left untreated.\n")
+        if print_caution:
+            print("Caution: Recall is the most important here.")
+            print("Every false negative, or missed positive, is a cancerous sample that the model called benign. Which could be left untreated.\n")
 
         #Creating table using confusion matrix
         cm = confusion_matrix(y_true, y_pred)   #calculates how many images fall into each category (Predicted and true)
@@ -43,8 +54,19 @@ class ClinicalEvaluator:
             yticklabels=class_names)
         plt.xlabel("Predicted label")
         plt.ylabel("True label")
-        plt.title("Confusion Matrix")
+        plt.title(title)
         plt.tight_layout()  #Ensures the labels fit within frame and don't get cut off
-        plt.show()
+
+        # Has to be saved before show since show clears the figure which would lead to a blank image being saved
+        if save_path is None:
+            save_path = os.path.join(OUTPUT_DIR, "confusion_matrix.png")
+        os.makedirs(os.path.dirname(save_path) or ".", exist_ok=True)
+        plt.savefig(save_path, dpi=150)
+        print(f"Confusion matrix saved to {save_path}")
+
+        if show:
+            plt.show()
+        else:
+            plt.close()
 
         return{"precision": precision, "recall": recall, "f1": f1, "confusion_matrix": cm}
