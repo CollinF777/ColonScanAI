@@ -50,3 +50,52 @@ def build_model(num_classes=2, freeze_backbone=True):
 
     # This moves the model to either the cpu or gpu, ready to be user for training or predicting
     return model.to(DEVICE)
+
+'''
+These are the models we can compare against
+Instead of building our own this is just going to load an already existing model from torchvision
+Its going to get the same treatment as ours with it being pretrained on ImageNet, having its backbone frozen, and final layer replaced
+with the 2 class layer we are using for the ResNet one
+So the only difference between the models will be the architecture
+'''
+COMPARISON_NAMES = {
+    "densenet121": "DenseNet121",
+    "resnet50": "ResNet50",
+    "efficientnet_b0": "EfficientNet-B0",
+    "mobilenet_v2": "MobileNetV2",
+}
+
+def build_comparison_model(arch="densenet121", num_classes=2):
+    if arch == "densenet121":
+        model = models.densenet121(weights=models.DenseNet121_Weights.IMAGENET1K_V1)
+    elif arch == "resnet50":
+        model = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V1)
+    elif arch == "efficientnet_b0":
+        model = models.efficientnet_b0(weights=models.EfficientNet_B0_Weights.IMAGENET1K_V1)
+    elif arch == "mobilenet_v2":
+        model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.IMAGENET1K_V1)
+    else:
+        raise ValueError(f"unknown comparison model: {arch}, pick one of {list(COMPARISON_NAMES)}")
+
+    # freeze everything, new final layer is created after this
+    for param in model.parameters():
+        param.requires_grad = False
+
+    if arch == "densenet121":
+        # This replaces the original classification layer with our 2 classes
+        model.classifier = nn.Linear(model.classifier.in_features, num_classes)
+        # Head is the new classification layer and target_layer is the last feature extraction layer for the gradcam
+        head, target_layer = model.classifier, model.features[-1]
+    elif arch == "resnet50":
+        # Replace ResNet original fully connected layer with our new one for 2 classes
+        model.fc = nn.Linear(model.fc.in_features, num_classes)
+        # layer 4 is the final stage for ResNet and has the more advanced features which is why we get the last layer from that
+        head, target_layer = model.fc, model.layer4[-1]
+    else:
+        # other archs get replace with a linear layer
+        model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, num_classes)
+        head, target_layer = model.classifier[-1], model.features[-1]
+
+    model = model.to(DEVICE)
+    # returns the modified model, parameters of the new layer, and target layer for gradcam
+    return model, list(head.parameters()), target_layer
