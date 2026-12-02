@@ -94,7 +94,7 @@ def plot_training_curves_side_by_side(histories, save_dir=OUTPUT_DIR):
         loss_ax.plot(history["train_loss"], label="Train")
         loss_ax.plot(history["val_loss"], label="Val")
         loss_ax.set_ylabel("Loss")
-        loss_ax.legned()
+        loss_ax.legend()
 
         acc_ax.plot(history["train_acc"], label="Train")
         acc_ax.plot(history["val_acc"], label="Val")
