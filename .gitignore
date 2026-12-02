@@ -229,4 +229,5 @@ data/
 .DS_Store
 
 gradcam_outputs
-training_history.json
+training_history*.json
+comparison_outputs
