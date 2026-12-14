@@ -109,6 +109,12 @@ def plot_training_curves_side_by_side(histories, save_dir=OUTPUT_DIR):
 
 # Prints a dict of {title: multi line text} next to each other
 def _print_columns(texts):
+    # 3+ columns would be ~180 characters wide, so past 2 models we stack them instead
+    if len(texts) > 2:
+        for title, text in texts.items():
+            print(f"--- {title} ---")
+            print(text)
+        return
     wrapped = {}
     for title, text in texts.items():
         lines = []
@@ -242,10 +248,10 @@ def show_gradcam_side_by_side(runs, test_paths, test_labels, num_samples=3, save
     plt.tight_layout()
     _save_and_show("gradcam_comparison.png", save_dir)
 
-# Small table: our model | comparison model | difference
+# Summary table: one column per model, then the difference of every other model vs ours
 def print_summary(results, save_dir=OUTPUT_DIR):
-    ours_name, base_name = list(results)[:2]
-    ours, base = results[ours_name], results[base_name] # base = comparison model
+    names = list(results)
+    ours_name, others = names[0], names[1:]
 
     rows = [
         ("Test loss", "test_loss", ".4f"),
@@ -258,23 +264,24 @@ def print_summary(results, save_dir=OUTPUT_DIR):
         ("Total parameters", "total_params", "d"),
     ]
 
-    diff_header = f"Difference ({ours_name} - {base_name})"
-    lines = [
-        "SUMMARY",
-        f"{'Metric':<34}{ours_name:>18}{base_name:>18} {diff_header}",
-        "-" * (34 + 18 + 18 + 2 + len(diff_header)),
-    ]
+    label_w, col_w = 34, 18
+    diff_names = [f"{n} - ours" for n in others]
+    header = f"{'Metric':<{label_w}}" + "".join(f"{n:>{col_w}}" for n in names) + " |" + "".join(f"{d:>{col_w + 6}}" for d in diff_names)
+    lines = ["SUMMARY", header, "-" * len(header)]
     for label, key, fmt in rows:
-        diff = ours[key] - base[key]
-        lines.append(f"{label:<34}{ours[key]:>18{fmt}}{base[key]:>18{fmt}} {diff:>+{len(diff_header)}{fmt}}")
-        lines.append("")
-        lines.append("Positive difference = ours is higher. For loss, false negatives and false positives lower is better.")
+        line = f"{label:<{label_w}}" + "".join(f"{results[n][key]:>{col_w}{fmt}}" for n in names) + " |"
+        for other in others:
+            diff = results[other][key] - results[ours_name][key]
+            line += f"{diff:>+{col_w + 6}{fmt}}"
+        lines.append(line)
+    lines.append("")
+    lines.append(f"Difference columns are (model - {ours_name}). For loss, false negatives and false positives lower is better.")
 
-        summary = "\n".join(lines)
-        print("\n" + summary)
+    summary = "\n".join(lines)
+    print("\n" + summary)
 
-        os.makedirs(save_dir, exist_ok=True)
-        path = os.path.join(save_dir, "summary.txt")
-        with open(path, "w") as f:
-            f.write(summary + "\n")
-        print(f"\nSaved {path}")
+    os.makedirs(save_dir, exist_ok=True)
+    path = os.path.join(save_dir, "summary.txt")
+    with open(path, "w") as f:
+        f.write(summary + "\n")
+    print(f"\nSaved {path}")

@@ -89,9 +89,12 @@ We are choosing an already existing model from torchvision with the same transfe
 ResNet18 against
 We have a few choices like "densenet121", "resnet50", "efficientnet_b0", "mobilenet_v2"
 I have it set up to use densenet121 since that seems to be used more often for medical imaging
+Now its also a list so we can have multiple comparison models
 '''
-COMPARISON_MODEL = "densenet121"
-COMPARISON_MODEL_SAVE_PATH = f"./colon_cancer_{COMPARISON_MODEL}.pth"
+COMPARISON_MODEL = ["densenet121", "efficientnet_b0"]
+# weights for each comparison model are saved as colon_cancer_<arch>.pth
+def comparison_weights_path(arch):
+    return f"./colon_cancer_{arch}.pth"
 
 # New spot where we are saving all of our output stuff
 OUTPUT_DIR = "./comparison_outputs"

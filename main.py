@@ -15,7 +15,8 @@ from compare import (run_training_side_by_side, plot_training_curves_side_by_sid
 RETRAIN = False
 # Saved so training curves can be re-plotted without retraining
 HISTORY_PATH = "./training_history.json"
-COMPARISON_HISTORY_PATH = f"./training_history_{config.COMPARISON_MODEL}.json"
+def comparison_history_path(arch):
+    return f"./training_history_{arch}.json"
 
 def main():
     print(f"Using device: {config.DEVICE}")
@@ -43,7 +44,7 @@ def main():
 
     '''
     This is where we handle the model
-    We now have two, the ResNet18 transfer learning model and an already existing model to compare against (set up in config) 
+    We now have multiple, the ResNet18 transfer learning model and other already existing models to compare against (set up in config) 
     If the model has already been trained then we just use that unless otherwise specified since 
     it takes a pretty long time to train
     '''
@@ -52,9 +53,6 @@ def main():
     # fixed seed before each build so starting weights are the same for each run for repeatability
     torch.manual_seed(config.SEED)
     ours = build_model(num_classes=len(config.CLASSES), freeze_backbone=True)
-    torch.manual_seed(config.SEED)
-    other, other_head_params, other_target_layer = build_comparison_model(config.COMPARISON_MODEL, num_classes=len(config.CLASSES))
-    other_name = COMPARISON_NAMES[config.COMPARISON_MODEL]
 
     # target_layer is the layer the grad cam will look at, we use the last convolutional layers of each model
     runs = {
@@ -65,15 +63,18 @@ def main():
             "weights_path": config.MODEL_SAVE_PATH,
             "history_path": HISTORY_PATH,
         },
-        other_name: {
+    }
+    for arch in config.COMPARISON_MODELS:
+        torch.manual_seed(config.SEED)
+        other, other_head_params, other_target_layer = build_comparison_model(arch, num_classes=len(config.CLASSES))
+        runs[COMPARISON_NAMES[arch]] = {
             "model": other,
-            # same optimizer and learning rate as ours, only yhe new final layer is gonna train
+            # same optimizer and learning rates as ours, only the new final layer is gonna train
             "optimizer": optim.Adam(other_head_params, lr=config.LEARNING_RATE),
             "target_layer": other_target_layer,
-            "weights_path": config.COMPARISON_MODEL_SAVE_PATH,
-            "history_path": COMPARISON_HISTORY_PATH,
-        },
-    }
+            "weights_path": config.comparison_weights_path(arch),
+            "history_path": comparison_history_path(arch),
+        }
 
     histories, to_train = {}, {}
     for name, run in runs.items():
