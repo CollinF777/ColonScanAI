@@ -91,7 +91,7 @@ We have a few choices like "densenet121", "resnet50", "efficientnet_b0", "mobile
 I have it set up to use densenet121 since that seems to be used more often for medical imaging
 Now its also a list so we can have multiple comparison models
 '''
-COMPARISON_MODEL = ["densenet121", "efficientnet_b0"]
+COMPARISON_MODELS = ["densenet121", "efficientnet_b0"]
 # weights for each comparison model are saved as colon_cancer_<arch>.pth
 def comparison_weights_path(arch):
     return f"./colon_cancer_{arch}.pth"
